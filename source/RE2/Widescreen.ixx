@@ -372,6 +372,24 @@ namespace RE2Presentation
             clipLeft, clipTop, clipRight, clipBottom, color1, color2, flags);
     }
 
+    void MaskBorders(IDirectDrawSurface* surface, float width, float height)
+    {
+        // The native 320x240 surface clipped models, effects and fades at the
+        // frame edge. On the larger surface they continue into the borders.
+        if (!surface) return;
+        const auto image = ClassicGame::Enabled(ClassicGame::Option::PanAndScan)
+            ? Presentation::Viewport::Scene(width, height, ClassicGame::GetSettings().maxAspectRatio)
+            : Presentation::Viewport::Fit(width, height, 4.0f / 3.0f);
+        const LONG right = LONG(width), bottom = LONG(height);
+        const LONG imageLeft = std::lround(image.x), imageTop = std::lround(image.y);
+        const LONG imageRight = std::lround(image.x + image.width), imageBottom = std::lround(image.y + image.height);
+        DDBLTFX fill{ .dwSize = sizeof(DDBLTFX) };
+        for (RECT border : { RECT{ 0, 0, right, imageTop }, RECT{ 0, imageBottom, right, bottom },
+            RECT{ 0, imageTop, imageLeft, imageBottom }, RECT{ imageRight, imageTop, right, imageBottom } })
+            if (border.right > border.left && border.bottom > border.top)
+                surface->Blt(&border, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fill);
+    }
+
     int __fastcall Frame(void* renderer, void*)
     {
         auto* draw = Read<IDirectDraw*>(renderer, 24328);
@@ -435,6 +453,7 @@ namespace RE2Presentation
         }
         const auto result = shFrame.unsafe_thiscall<int>(renderer);
         context = previous;
+        MaskBorders(surface, float(Read<uint16_t>(renderer, 24382)), float(Read<uint16_t>(renderer, 24384)));
         ClassicMenu::Draw(draw, surface);
         return result;
     }

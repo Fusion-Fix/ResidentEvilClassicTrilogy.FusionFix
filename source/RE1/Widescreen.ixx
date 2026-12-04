@@ -323,6 +323,24 @@ namespace RE1Presentation
         return top && bottom;
     }
 
+    void MaskBorders(IDirectDrawSurface* surface, float width, float height)
+    {
+        // The native 320x240 surface clipped models, effects and fades at the
+        // frame edge. On the larger surface they continue into the borders.
+        if (!surface) return;
+        const auto image = ClassicGame::Enabled(ClassicGame::Option::PanAndScan)
+            ? Presentation::Viewport::Scene(width, height, ClassicGame::GetSettings().maxAspectRatio)
+            : Presentation::Viewport::Fit(width, height, 4.0f / 3.0f);
+        const LONG right = LONG(width), bottom = LONG(height);
+        const LONG imageLeft = std::lround(image.x), imageTop = std::lround(image.y);
+        const LONG imageRight = std::lround(image.x + image.width), imageBottom = std::lround(image.y + image.height);
+        DDBLTFX fill{ .dwSize = sizeof(DDBLTFX) };
+        for (RECT border : { RECT{ 0, 0, right, imageTop }, RECT{ 0, imageBottom, right, bottom },
+            RECT{ 0, imageTop, imageLeft, imageBottom }, RECT{ imageRight, imageTop, right, imageBottom } })
+            if (border.right > border.left && border.bottom > border.top)
+                surface->Blt(&border, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fill);
+    }
+
     int __fastcall Render(void* renderer, void*, void* queue)
     {
         auto* draw = Read<IDirectDraw*>(renderer, layout.draw);
@@ -366,6 +384,7 @@ namespace RE1Presentation
             surface->Blt(nullptr, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fill);
         }
         const auto result = shRender.unsafe_thiscall<int>(renderer, queue);
+        MaskBorders(surface, float(Read<int>(renderer, layout.width)), float(Read<int>(renderer, layout.height)));
         ClassicMenu::Draw(draw, surface);
         context = previous;
         return result;

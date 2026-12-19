@@ -117,7 +117,7 @@ Skip door animations while retaining room loading. Skip startup warnings, logos,
 
 ### Movie presentation
 
-Movies scale uniformly to the selected scene viewport, with cropping where needed to fill it. Widescreen presentation avoids stretching and unnecessary nested borders.
+With Widescreen off, movies are shown whole in the original 4:3 frame. With Widescreen on, they are scaled uniformly to fill the widescreen view, so their top and bottom edges may be cut off. Movies are never stretched and get no nested borders.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Fusion-Fix/ResidentEvilClassicTrilogy.FusionFix/refs/heads/main/.github/docs/video/re2-movie-presentation.webp" width="960" alt="Resident Evil 2: widescreen movie presentation">

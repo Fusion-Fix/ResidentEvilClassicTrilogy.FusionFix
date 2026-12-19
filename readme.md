@@ -88,7 +88,7 @@ The **RE3-only wobble fix** preserves subpixel model coordinates to reduce visib
 
 **Optional mouse steering:** enable **Controls → Mouse steering** to turn with relative mouse movement while standing, walking, or running. While aiming, move the mouse up/down to select the native high, level, or low aim position; move back toward the center to level the weapon, or release aim to reset it. With Remaster bindings, RMB aims and LMB fires. Keyboard/controller directions take priority. Mouse turning also works while walking or running, alongside keyboard, stick, and D-pad movement. In Alternate mode it adds native turning to the current movement heading; releasing movement resets that offset. Sensitivity is adjustable in the same menu. Mouse steering confines the cursor to the game during permitted player control and releases it for menus, movies, scripted sequences, and focus changes.
 
-Press **Esc** or controller **Start** to pause. Each game has its own menu styling, with **Display**, **Controls**, and **Game options** pages, plus **System** in RE1/RE2. Every option of the settings file is available in these menus. **Display → Aspect limit** defaults to **16:9**; **Controls → Bindings** switches between Remaster and native bindings independently of movement. Portable settings take effect after restarting. The selected item explains its effect, and the button hints follow keyboard or controller input. Changes are saved automatically to the settings file, and all menu text follows the game's language. The **Preset** row switches between Vanilla, Recommended and Enhanced. When other loaded plugins have in-game settings ([ASI Settings](https://github.com/ThirteenAG/FusionFixUtils/tree/main/asi_settings)), a **Plugins** row lists them; each opens that plugin's page with its own preset, settings and **Restore defaults**. **Esc / B** returns to the previous page; **Start** resumes the game.
+Press **Esc** or controller **Start** to pause. Each game has its own menu styling, with **Display**, **Controls**, and **Game options** pages, plus **System** in RE1/RE2. Every option of the settings file except `TextLanguage` is available in these menus. **Display → Aspect limit** defaults to **16:9**; **Controls → Bindings** switches between Remaster and native bindings independently of movement. Portable settings take effect after restarting. The selected item explains its effect, and the button hints follow keyboard or controller input. Changes are saved automatically to the settings file, and all menu text follows the game's language. The **Preset** row switches between Vanilla, Recommended and Enhanced. When other loaded plugins have in-game settings ([ASI Settings](https://github.com/ThirteenAG/FusionFixUtils/tree/main/asi_settings)), a **Plugins** row lists them; each opens that plugin's page with its own preset, settings and **Restore defaults**. **Esc / B** returns to the previous page; **Start** resumes the game.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Fusion-Fix/ResidentEvilClassicTrilogy.FusionFix/refs/heads/main/.github/docs/video/fusion-fix-menu.webp" width="960" alt="The Fusion Fix menu: presentation, controls, and loading options">
@@ -103,7 +103,7 @@ Press **Esc** or controller **Start** to pause. Each game has its own menu styli
 
 Function-key toggles apply to the current session. Use the menu or the settings file to save your preference.
 
-**FusionFixHub:** FusionFixHub (from fusionfix.io) edits every setting, including the advanced ones, also while the game runs.
+**FusionFixHub:** FusionFixHub (from fusionfix.io) edits every setting, also while the game runs.
 
 ### Less waiting between rooms
 
@@ -142,7 +142,7 @@ Use the in-game menu, FusionFixHub, or edit the settings file (`.cfg`) in `plugi
 | Recommended (default) | On | On | On | On | On | On | On | On | Off |
 | Enhanced | On | On | On | On | On | On | On | On | On |
 
-Presets change only these settings; aspect limit, pace, Shift behavior, mouse sensitivity and load options stay as you set them.
+Presets change only these settings; aspect limit, pace, Shift behavior, mouse sensitivity, load options, portable settings and text language stay as you set them.
 
 <details>
 <summary><strong>All options and defaults</strong></summary>
@@ -164,7 +164,7 @@ Presets change only these settings; aspect limit, pace, Shift behavior, mouse se
 | `AutoLoad` | `0` | Load the selected save on startup |
 | `LoadSlot` | `0` | Select Latest or a native save entry; see below |
 | `PortableMode` | `1` | RE1/RE2 only: System → Portable settings; keep native settings in an INI; restart after changing |
-| `TextLanguage` | `auto` | Language of the fix's texts in the game's menu; `auto` follows the game |
+| `TextLanguage` | `auto` | Language of the other plugins' pages under **Plugins** in the game's menu; `auto` follows the game |
 | `WobbleFix` | `1` | RE3 only: stabilize model geometry |
 
 For alternate keyboard controls, choose **Default pace: Walk / Run** and **Shift behavior: Hold / Toggle** in the Controls menu. Shift selects the opposite pace: hold it temporarily, or press it to toggle. These settings do not change the controller's walking/running behavior.

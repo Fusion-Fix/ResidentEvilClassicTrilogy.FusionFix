@@ -44,6 +44,6 @@
   "portable": "Portable settings",
   "portable.description": "Save native settings beside the game. Restart the game to apply this change.",
   "textlanguage": "Text language",
-  "textlanguage.description": "Language of the fix's texts in the game's menu. Auto follows the game's language.",
+  "textlanguage.description": "Language of the other plugins' pages under Plugins in the game's menu. Auto follows the game's language, as the fix's own texts always do.",
   "textlanguage.auto": "Game language"
 }

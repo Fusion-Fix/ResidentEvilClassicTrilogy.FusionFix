@@ -44,6 +44,6 @@
   "portable": "せっていほぞん",
   "portable.description": "ゲームのそばにせっていをほぞんゲームのさいきどうでてきよう",
   "textlanguage": "テキストの言語",
-  "textlanguage.description": "ゲームのメニューに表示される修正のテキストの言語。Autoはゲームの言語に従います。",
+  "textlanguage.description": "ゲームのメニューの「Plugins」にある他のプラグインのページの言語。Autoはゲームの言語に従います。修正自体のテキストは常にゲームの言語で表示されます。",
   "textlanguage.auto": "ゲームの言語"
 }

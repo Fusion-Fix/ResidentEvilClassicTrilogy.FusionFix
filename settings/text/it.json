@@ -44,6 +44,6 @@
   "portable": "Opzioni portatili",
   "portable.description": "Salva le opzioni accanto al gioco. Riavvia il gioco per applicare la modifica.",
   "textlanguage": "Lingua dei testi",
-  "textlanguage.description": "Lingua dei testi del fix nel menu del gioco. Auto segue la lingua del gioco.",
+  "textlanguage.description": "Lingua delle pagine degli altri plugin in Plugins nel menu del gioco. Auto segue la lingua del gioco, come fanno sempre i testi del fix.",
   "textlanguage.auto": "Lingua del gioco"
 }

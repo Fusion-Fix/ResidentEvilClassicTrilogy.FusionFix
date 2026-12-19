@@ -44,6 +44,6 @@
   "portable": "Options portables",
   "portable.description": "Enregistrer les options près du jeu. Redémarrer le jeu pour appliquer ce choix.",
   "textlanguage": "Langue des textes",
-  "textlanguage.description": "Langue des textes du correctif dans le menu du jeu. Auto suit la langue du jeu.",
+  "textlanguage.description": "Langue des pages des autres plugins sous Plugins dans le menu du jeu. Auto suit la langue du jeu, comme les textes du correctif lui-même.",
   "textlanguage.auto": "Langue du jeu"
 }

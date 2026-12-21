@@ -1,5 +1,6 @@
 module;
 #include <common.hxx>
+#include "../ClassicDebug.hpp"
 #include <safetyhook.hpp>
 #include "ClassicPresentation.hxx"
 #include "HDControls.hxx"
@@ -89,6 +90,42 @@ namespace RE2Controls
         return setCount(*equipped, inventory[4 * *equipped + 1] + amount);
     }
 
+#ifdef ASI_OVERLAY
+    uint16_t* location = nullptr;
+    uint32_t* seconds = nullptr;
+    int interval = 33;
+    SafetyHookMid shTiming;
+
+    void DebugPlayer(uint8_t* actor, bool movable)
+    {
+        const uint8_t room[] = { uint8_t(location[0]), uint8_t(location[1]), uint8_t(location[2]) };
+        const auto slot = *equipped;
+        const int weapon = slot < 10 ? inventory[4 * slot] : 0;
+        const bool armed = weapon >= 2 && weapon <= 19 && (weapon < 9 || weapon > 11) && weapon != 17;
+        int spare = AmmoSlot();
+        if (spare < 0)
+            spare = findItem(*ammoTypes[4]); // Handgun ammunition
+        auto* loaded = armed ? inventory + 4 * slot + 1 : nullptr;
+        const int capacity = armed ? capacities[8 * weapon] : 0;
+        // A special weapon may already have unlimited ammunition.
+        const int before = loaded ? std::min(int(*loaded), capacity) : 0;
+        auto count = uint8_t(before);
+        const auto x = Read<int32_t>(actor, 56);
+        const auto z = Read<int32_t>(actor, 64);
+        ClassicDebug::Update({ *reinterpret_cast<int16_t*>(actor + 342), Read<int16_t>(actor, 354),
+            reinterpret_cast<int32_t*>(actor + 56), reinterpret_cast<int16_t*>(actor + 68), room,
+            loaded ? &count : nullptr, capacity, seconds, &interval, movable,
+            spare >= 0 && spare < 10 ? inventory + 4 * spare + 1 : nullptr, 60 });
+        if (loaded && before != count)
+            setCount(slot, count);
+        if (x != Read<int32_t>(actor, 56) || z != Read<int32_t>(actor, 64))
+        {
+            Write(actor, 280, Read<int16_t>(actor, 68));
+            Write(actor, 282, Read<int16_t>(actor, 72));
+        }
+    }
+#endif
+
     uintptr_t __cdecl Movement(void* player)
     {
         MouseInput::NativeInput mouse(held, pressed);
@@ -100,6 +137,10 @@ namespace RE2Controls
         const bool contact = ownPlayer && pushContact;
         if (ownPlayer) pushContact = false;
         const auto routine = Read<uint8_t>(player, 5);
+#ifdef ASI_OVERLAY
+        if (ownPlayer && Read<uint8_t>(player, 4) == 1)
+            DebugPlayer(static_cast<uint8_t*>(player), routine <= 4);
+#endif
         const bool pushing = routine == 10;
         const bool recovering = routine == 9 && Read<uint8_t>(player, 7) > 4;
         if (isPlayer)
@@ -199,6 +240,21 @@ namespace RE2Controls
         }
         shInput = safetyhook::create_inline(input.get_first(), Input);
         ClassicMenu::pause.emplace_back([](bool) { waitForInputRelease = true; });
+#ifdef ASI_OVERLAY
+        auto background = hook::pattern("53 55 56 57 0F 84 ? ? ? ? 6A 78 68 A0 00 00 00");
+        location = *background.get_first<uint16_t*>(25) - 2;
+        seconds = *hook::pattern("8B 44 24 04 8B C8 83 E9 00 74 0F 49 74 06 A3 ? ? ? ? C3 A1 ? ? ? ? C3 C7 05").get_first<uint32_t*>(15);
+        auto timing = hook::pattern("C7 44 24 1C 4A 01 00 00 C7 44 24 20 9A 02 00 00 89 6C 24 24 C6 44 24 10 01");
+        shTiming = safetyhook::create_mid(timing.get_first(20), [](SafetyHookContext& ctx)
+        {
+            // The scheduler rebuilds its wait table in tenths of a millisecond.
+            if (interval != 33)
+            {
+                *reinterpret_cast<int*>(ctx.esp + 0x1C) = interval * 10;
+                *reinterpret_cast<int*>(ctx.esp + 0x20) = interval * 20 + 6;
+            }
+        });
+#endif
         auto movement = hook::pattern("8B 0D ? ? ? ? 8B 15 ? ? ? ? 56 8B 74 24 08 33 C0 51 8A 46 05 52 56 FF 14 85");
         auto matrix = hook::pattern("BF ? ? ? ? F3 A5 8B 4C 24 4C 8B 70 04 8B 18 8B 69 04");
         auto player = hook::pattern("A1 ? ? ? ? 83 C7 04 3B B8 4C 21 00 00 75 ? 8D B0 10 3A 00 00");

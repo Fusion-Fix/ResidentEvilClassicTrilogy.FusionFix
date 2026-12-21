@@ -1,5 +1,6 @@
 module;
 #include <common.hxx>
+#include "ClassicDebug.hpp"
 #include <ddraw.h>
 #include <atomic>
 #include <bit>
@@ -232,6 +233,13 @@ export namespace ClassicMenu
                 opened = overlayPause = true; confirmation = false; menu.Reset();
                 for (const auto& callback : pause) callback(true);
             }
+#ifdef ASI_OVERLAY
+            if (overlayPause && ClassicDebug::Live())
+            {
+                ClassicInput::pad = {};
+                return false;
+            }
+#endif
             return opened;
         }
         if (overlayPause) Close();
@@ -282,6 +290,9 @@ export namespace ClassicMenu
         {
             if (!Capture(draw, surface)) { Close(); return false; }
         }
+#ifdef ASI_OVERLAY
+        if (overlayPause && ClassicDebug::Live()) return false;
+#endif
         if (FAILED(surface->Blt(nullptr, snapshot, nullptr, DDBLT_WAIT, nullptr))) { Close(); return false; }
         if (overlayPause) return true;
         DDSURFACEDESC description{ .dwSize = sizeof(DDSURFACEDESC) };

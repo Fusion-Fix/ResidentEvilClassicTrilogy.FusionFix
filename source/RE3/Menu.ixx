@@ -1,5 +1,6 @@
 module;
 #include <common.hxx>
+#include "../ClassicDebug.hpp"
 #include <safetyhook.hpp>
 #include <ddraw.h>
 #include <d3d.h>
@@ -40,7 +41,26 @@ namespace GameMenu
     SafetyHookInline shWindow, shScheduler, shInterface, shResetGraphics, shFontRead;
     Game::State game;
     std::atomic<bool> request = false;
-    std::mutex menuMutex;
+    // On window close the game can stop its render thread while it owns
+    // this lock. A Windows mutex transfers ownership to the reset thread.
+    class MenuMutex
+    {
+        HANDLE handle = CreateMutexW(nullptr, FALSE, nullptr);
+
+    public:
+        ~MenuMutex() { CloseHandle(handle); }
+
+        void lock()
+        {
+            const auto result = WaitForSingleObject(handle, INFINITE);
+            if (result != WAIT_OBJECT_0 && result != WAIT_ABANDONED)
+                std::terminate();
+        }
+
+        void unlock() { ReleaseMutex(handle); }
+    };
+
+    MenuMutex menuMutex;
     HWND window = nullptr;
     bool confirmation = false, yes = false;
     // Paused for the settings overlay: the game's last frame is shown without the menu
@@ -415,6 +435,16 @@ namespace GameMenu
         if (FixOverlay::Blocks())
         {
             const std::lock_guard lock(menuMutex);
+#ifdef ASI_OVERLAY
+            if (ClassicDebug::Live() && (!Menu::opened || overlayPause))
+            {
+                if (overlayPause) Close();
+                MouseInput::Reset();
+                Input::suppressUntilRelease = true;
+                *game.held = *game.pressed = 0;
+                return false;
+            }
+#endif
             if (!Menu::opened && Menu::rendererReady)
             {
                 Menu::opened = overlayPause = true;

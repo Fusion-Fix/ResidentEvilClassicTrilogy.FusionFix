@@ -5,6 +5,8 @@
 #include <overlay/OverlayD3D9.hpp>
 #include "Overlay.hpp"
 
+#include "ClassicDebug.inl"
+
 import FixSettings;
 
 namespace
@@ -74,6 +76,7 @@ namespace
     void Frame(IDirect3DDevice9* device)
     {
         PollPad();
+        ClassicDebug::live = false;
         overlay.Present(device, host);
         const bool now = overlay.BlocksInput();
         if (now != blocking)
@@ -169,6 +172,7 @@ namespace FixOverlay
 {
     void Init()
     {
+        asi_overlay::Overlay::AddPage("Debug", "Debug menu", ClassicDebug::Draw, -100);
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
             reinterpret_cast<LPCWSTR>(&Init), &host);
         // The DirectDraw wrapper of the Steam and GOG releases draws with the Direct3D 9 runtime

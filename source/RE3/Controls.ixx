@@ -1,6 +1,7 @@
 module;
 
 #include <common.hxx>
+#include "../ClassicDebug.hpp"
 #include <safetyhook.hpp>
 #include "Presentation.hxx"
 #include "HDControls.hxx"
@@ -45,6 +46,53 @@ namespace AlternateControls
         return items[4 * slot + 1] < capacities[4 * items[4 * slot]] && canReload(0) == 0;
     }
 
+#ifdef ASI_OVERLAY
+    SafetyHookMid shClock;
+    uint32_t* campaign = nullptr;
+    uint32_t* anchor = nullptr;
+    uint32_t currentFrame = 0;
+    const uint8_t* ammoTable = nullptr;
+    int interval = 33;
+
+    void DebugPlayer(uint8_t* actor, bool movable)
+    {
+        const auto* location = reinterpret_cast<const uint16_t*>(game.room);
+        const uint8_t room[] = { uint8_t(location[-1]), uint8_t(location[0]), uint8_t(location[1]) };
+        auto* items = *inventory;
+        const int slot = items ? items[296] : 255;
+        const int weapon = slot < 10 ? items[4 * slot] : 0;
+        const bool armed = weapon >= 2 && weapon <= 20 && weapon == items[297];
+        const int capacity = armed ? capacities[4 * weapon] : 0;
+        const int before = armed ? std::min(int(items[4 * slot + 1]), capacity) : 0;
+        auto count = uint8_t(before);
+        uint8_t* spare = nullptr;
+        if (items)
+        {
+            int type = ammoTable[1];
+            for (auto* entry = ammoTable; entry[0] != 0xFF; entry += 4)
+                if (entry[0] == weapon) { type = entry[1]; break; }
+            for (int i = 0; i < std::min(10, int(items[298])); ++i)
+                if (items[4 * i] == type) { spare = items + 4 * i + 1; break; }
+        }
+        const auto frame = currentFrame;
+        const auto elapsed = *campaign + frame - *anchor;
+        auto time = elapsed;
+        const auto y = Read<int32_t>(actor, 56);
+        ClassicDebug::Update({ *reinterpret_cast<int16_t*>(actor + 204), Read<int16_t>(actor, 206),
+            reinterpret_cast<int32_t*>(actor + 52), reinterpret_cast<int16_t*>(actor + 64), room,
+            armed ? &count : nullptr, capacity, &time, &interval, movable, spare, 3600, spare && spare[-1] == 0x1D ? 100 : 250 });
+        if (time != elapsed)
+        {
+            *campaign = time;
+            *anchor = frame;
+        }
+        if (armed && count != before)
+            items[4 * slot + 1] = count;
+        if (y != Read<int32_t>(actor, 56))
+            Write(actor, 290, Read<int16_t>(actor, 66));
+    }
+#endif
+
     static uintptr_t __cdecl MovementHook(void* player)
     {
         const bool nextDefaultRun = Game::GetSettings().defaultRun.load(std::memory_order_relaxed);
@@ -75,6 +123,20 @@ namespace AlternateControls
                 mouse.Accelerate(beforeMouseTurn, Read<int16_t>(player, 110), nativeHeld, turnRate));
             return result;
         };
+#ifdef ASI_OVERLAY
+        if (player == game.player && game.Controllable() && !(*game.flags & 0x10000))
+        {
+            DebugPlayer(static_cast<uint8_t*>(player), Read<uint8_t>(player, 5) <= 4 && !pushContact && !stairMovement);
+            if (ClassicDebug::Live())
+            {
+                *game.held = *game.pressed = 0;
+                heading.Reset();
+                mouseHeading.Reset();
+                moving = false;
+                return nativeMovement();
+            }
+        }
+#endif
         auto held = *game.held;
         const auto pressed = *game.pressed;
         const bool contact = player == game.player && pushContact;
@@ -248,6 +310,27 @@ namespace AlternateControls
         defaultRun = Game::GetSettings().defaultRun;
         shiftToggle = Game::GetSettings().shiftToggle;
         aimTurnRates = *hook::pattern("8A 88 ? ? ? ? 80 E1 7F 8A D1 66").get_first<const uint8_t*>(2);
+#ifdef ASI_OVERLAY
+        auto clock = hook::pattern("6A FF E8 ? ? ? ? 8B 15 ? ? ? ? 8B C8 2B CA 8B 15 ? ? ? ? 83 C4 04 03 D1 89 15 ? ? ? ? A3");
+        anchor = *clock.get_first<uint32_t*>(9);
+        campaign = *clock.get_first<uint32_t*>(19);
+        auto* lookup = reload.get_first<uint8_t>(36) + Read<int32_t>(reload.get_first(), 32);
+        ammoTable = Read<const uint8_t*>(lookup, 2);
+        auto tick = hook::pattern("8B 8E A8 05 00 00 2B C8 89 8E B4 05 00 00 8B 4E 04 8B 11 FF 52 14 3B BE B4 05 00 00");
+        shClock = safetyhook::create_mid(tick.get_first(), [](SafetyHookContext& ctx)
+        {
+            currentFrame = *reinterpret_cast<uint32_t*>(ctx.esi + 0x5AC);
+            // Shift the clock origin by the extra delay for this 60 Hz tick.
+            if (interval != 33)
+            {
+                static double fraction = 0;
+                fraction += (interval - 33) * (1000.0 / (33 * 60));
+                const int delay = int(fraction);
+                fraction -= delay;
+                *reinterpret_cast<uint32_t*>(ctx.esi + 0x5A8) += delay;
+            }
+        });
+#endif
         shMovement = safetyhook::create_inline(game.movement, MovementHook);
     }
 }

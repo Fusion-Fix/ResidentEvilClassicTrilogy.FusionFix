@@ -1,6 +1,7 @@
 module;
 
 #include <common.hxx>
+#include "../ClassicDebug.hpp"
 #include <safetyhook.hpp>
 #include <Xinput.h>
 #include <atomic>
@@ -207,6 +208,14 @@ namespace ControllerInput
                 // left/right packet bits later in this function.
                 *reinterpret_cast<uint8_t*>(ctx.esp + 0x12) = 0;
             }
+#ifdef ASI_OVERLAY
+            if (ClassicDebug::Live())
+            {
+                Input::suppressUntilRelease = true;
+                ctx.eax = 0;
+            }
+            else
+#endif
             if (Input::suppressUntilRelease)
             {
                 if (!ctx.eax && !input.Any()) Input::suppressUntilRelease = false;

@@ -1,5 +1,6 @@
 module;
 #include <common.hxx>
+#include "../ClassicDebug.hpp"
 #include <safetyhook.hpp>
 #include "ClassicPresentation.hxx"
 #include "HDControls.hxx"
@@ -66,6 +67,12 @@ namespace RE1Controls
         return 0;
     }
 
+#ifdef ASI_OVERLAY
+    uint8_t* roomKey = nullptr;
+    uint32_t* ticks = nullptr;
+    int* interval = nullptr;
+#endif
+
     void __cdecl Movement()
     {
         MouseInput::NativeInput mouse(held, pressed);
@@ -83,6 +90,21 @@ namespace RE1Controls
         // replace the masked packet or change the player's heading/state.
         const bool controllable = (*taskFlags & 0x100) && !(player[3] & 0x20)
             && player[132] == 1 && !ClassicInput::gameInputSuppressed;
+#ifdef ASI_OVERLAY
+        if ((*taskFlags & 0x100) && !(player[3] & 0x20) && player[132] == 1 && !(*control & 0x10000000))
+        {
+            const int slot = *equipped;
+            const int weapon = player[2];
+            auto* items = *inventory;
+            const bool armed = items && slot > 0 && slot <= ((player[1] & 3) == 1 ? 8 : 6)
+                && weapon >= 2 && weapon <= 5 && items[2 * slot - 2] == weapon && !(items[2 * slot - 1] & 0x80);
+            const int spare = AmmoSlot();
+            ClassicDebug::Update({ *reinterpret_cast<int16_t*>(player + 0x88), player[0x175],
+                reinterpret_cast<int32_t*>(player + 52), reinterpret_cast<int16_t*>(player + 108), roomKey,
+                armed ? items + 2 * slot - 1 : nullptr, armed ? capacities[4 * weapon] : 0,
+                ticks, interval, normal || running, spare >= 0 ? items + 2 * spare + 1 : nullptr });
+        }
+#endif
         const bool scripted = !controllable || (*control & 0x10000000) || player[133] >= 2;
         const bool aim = (originalHeld & 0x100) && player[133] == 3;
         const bool mouseAllowed = ClassicGame::GetSettings().mouseSteering && controllable
@@ -169,6 +191,11 @@ namespace RE1Controls
 
     void Init()
     {
+#ifdef ASI_OVERLAY
+        roomKey = *hook::pattern("80 3D ? ? ? ? 03 75 37 80 3D ? ? ? ? 11 75 2E").get_first<uint8_t*>(2);
+        ticks = *hook::pattern("A1 ? ? ? ? 5D 5F A3 ? ? ? ? 5E A3 ? ? ? ? B0 01 5B C3").get_first<uint32_t*>(1);
+        interval = *hook::pattern("A1 ? ? ? ? 03 05 ? ? ? ? 3B 05 ? ? ? ? 7E ? A1 ? ? ? ? 2D 00 00 01 00").get_first<int*>(1);
+#endif
         auto movement = hook::pattern("66 83 3D ? ? ? ? 00 7D ? 66 81 3D ? ? ? ? FF 7F 75 ? 66 81 05 ? ? ? ? 00 08 C7 05");
         auto buttons = hook::pattern("33 C0 66 A1 ? ? ? ? 25 C0 00 00 00 3D 80 00 00 00 74 ? 3D C0 00 00 00");
         auto actor = hook::pattern("C7 05 ? ? ? ? ? ? ? ? F6 05 ? ? ? ? 01 74 ? 33 C0 A0 ? ? ? ? FF 14 85");

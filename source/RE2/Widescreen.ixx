@@ -6,6 +6,7 @@ module;
 #include <dshow.h>
 #include <amstream.h>
 #include <chrono>
+#include <utility>
 #include <vector>
 #include "ClassicPresentation.hxx"
 
@@ -20,7 +21,7 @@ namespace RE2Presentation
 {
     using ClassicMemory::Read;
     using ClassicMemory::Write;
-    SafetyHookInline shMode, shRender, shPacket, shDraw, shBackground, shBlit, shLine, shState, shFrame, shMovie, shMovieClose;
+    SafetyHookInline shMode, shRender, shPacket, shDraw, shBackground, shBlit, shLine, shState, shFrame, shMovie, shMovieClose, shInterference;
     void* liveMovie = nullptr;
     HWND liveMovieWindow = nullptr;
     IUnknown* pausedMovie = nullptr;
@@ -43,6 +44,9 @@ namespace RE2Presentation
     bool frameCrop = false;
     bool frameUI = false;
     bool frameGallery = false;
+    uint8_t* interference = nullptr;
+    int8_t* interferenceShift = nullptr;
+    bool overlayPass = false;
     float framePan = 30.0f;
     auto lastFrame = std::chrono::steady_clock::now();
 
@@ -351,22 +355,37 @@ namespace RE2Presentation
     {
         if (context.renderer && destination == static_cast<uint8_t*>(context.renderer) + 24356)
         {
-            // Heartbeat packets bypass the sprite renderer. The native rasterizer
-            // doubles their coordinates for 640x480, but never applies render scales.
+            // Heartbeat packets bypass the sprite renderer and are always authored
+            // in 320x240. The native rasterizer only knows pixels of one or two
+            // screen pixels, so walk its line and fill each pixel's whole block.
             const auto transform = Transform();
-            // Line packets are always authored in 320x240; flag 1 is merely
-            // the native rasterizer's fixed 2x output mode, not an asset scale.
             const float scaleX = context.width / 320.0f * transform.scaleX;
             const float scaleY = context.height / 240.0f * transform.scaleY;
-            x1 = int(std::lround(x1 * scaleX + transform.offsetX));
-            x2 = int(std::lround(x2 * scaleX + transform.offsetX));
-            y1 = int(std::lround(y1 * scaleY + transform.offsetY));
-            y2 = int(std::lround(y2 * scaleY + transform.offsetY));
-            clipLeft = 0;
-            clipTop = 0;
-            clipRight = int(context.width);
-            clipBottom = int(context.height);
-            flags &= ~1u;
+            const auto screenX = [&](int x) { return int(std::lround(x * scaleX + transform.offsetX)); };
+            const auto screenY = [&](int y) { return int(std::lround(y * scaleY + transform.offsetY)); };
+            const int width = std::abs(x2 - x1), height = std::abs(y2 - y1);
+            const int length = std::max(width, height);
+            const int stepX = x2 > x1 ? 1 : -1, stepY = y2 > y1 ? 1 : -1;
+            int result = 1;
+            for (int i = 0, error = -length, x = x1, y = y1; i < std::max(length, 1); ++i)
+            {
+                int color = 0;
+                for (int shift = 0; shift < 24; shift += 8)
+                {
+                    const int from = color1 >> shift & 0xFF, to = color2 >> shift & 0xFF;
+                    color |= (from + (length ? (to - from) * i / length : 0)) << shift;
+                }
+                const int left = screenX(x), right = screenX(x + 1);
+                for (int row = screenY(y); row < screenY(y + 1); ++row)
+                    result = shLine.unsafe_ccall<int>(destination, left, row, right, row,
+                        0, 0, int(context.width), int(context.height), color, color, flags & ~1u);
+                error += 2 * std::min(width, height);
+                const bool minor = error >= 0;
+                if (minor) error -= 2 * length;
+                if (width >= height || minor) x += stepX;
+                if (width < height || minor) y += stepY;
+            }
+            return result;
         }
         return shLine.unsafe_ccall<int>(destination, x1, y1, x2, y2,
             clipLeft, clipTop, clipRight, clipBottom, color1, color2, flags);
@@ -390,14 +409,45 @@ namespace RE2Presentation
                 surface->Blt(&border, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fill);
     }
 
-    int __fastcall Frame(void* renderer, void*)
+    int __cdecl Interference(int line)
     {
-        auto* draw = Read<IDirectDraw*>(renderer, 24328);
-        auto* surface = Read<IDirectDrawSurface*>(renderer, 24400);
-        if (ClassicMenu::opened && ClassicMenu::Draw(draw, surface)) return 1;
-        const auto now = std::chrono::steady_clock::now();
-        const float elapsed = std::chrono::duration<float>(now - lastFrame).count();
-        lastFrame = now;
+        // Camera pictures shift a band of seven lines sideways and then draw
+        // the monitor over the scene that is already on the surface. The game
+        // only knows 320 and 640 pixel surfaces, so shift the scaled lines.
+        overlayPass = true;
+        auto* renderer = presentationRenderer;
+        auto* surface = renderer ? Read<IDirectDrawSurface*>(renderer, 24400) : nullptr;
+        if (!surface || Read<int>(renderer, 24344) != 16) return 0;
+        const auto previous = context;
+        context = { renderer, frameCrop, frameUI };
+        context.pan = framePan;
+        context.width = float(Read<uint16_t>(renderer, 24382));
+        context.height = float(Read<uint16_t>(renderer, 24384));
+        const int width = int(context.width), height = int(context.height);
+        const float scaleX = context.width / 320.0f, scaleY = context.height / 240.0f;
+        const auto transform = Transform();
+        context = previous;
+        const auto screenX = [&](int x) { return std::clamp(int(std::lround(x * scaleX * transform.scaleX + transform.offsetX)), 0, width); };
+        const auto screenY = [&](int y) { return std::clamp(int(std::lround(y * scaleY * transform.scaleY + transform.offsetY)), 0, height); };
+        DDSURFACEDESC description{ .dwSize = sizeof(DDSURFACEDESC) };
+        if (FAILED(surface->Lock(nullptr, &description, DDLOCK_WAIT, nullptr))) return 0;
+        const int left = screenX(0), right = screenX(320);
+        for (int row = 0; row < 7; ++row)
+        {
+            const int shift = int(std::lround(interferenceShift[std::max(row - 1, 0)] * scaleX * transform.scaleX));
+            if (shift <= 0 || right - left <= shift) continue;
+            for (int y = screenY(line + row); y < screenY(line + row + 1); ++y)
+            {
+                auto* pixels = reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(description.lpSurface) + y * description.lPitch) + left;
+                memmove(pixels, pixels + shift, (right - left - shift) * sizeof(uint16_t));
+            }
+        }
+        surface->Unlock(nullptr);
+        return 1;
+    }
+
+    void BeginFrame(void* renderer, IDirectDrawSurface* surface, float elapsed)
+    {
         const bool gallery = galleryDrawn;
         galleryDrawn = false;
         // The menu flag is set before the room fades out and can remain set
@@ -431,7 +481,6 @@ namespace RE2Presentation
         else if (frameCrop)
             framePan = pan.Update(PlayerY(renderer), cameraKey, elapsed, ClassicInput::pad.right.y, viewport.SourceHeight());
         else { pan.camera = UINT32_MAX; MouseInput::WheelPan(false); }
-        roomDrawn = false;
         // All three queues belong to one image. Clear and select its crop once,
         // before submitting the background, characters and interface queues.
         if (surface)
@@ -440,6 +489,22 @@ namespace RE2Presentation
             fill.dwSize = sizeof(fill);
             surface->Blt(nullptr, nullptr, nullptr, DDBLT_COLORFILL | DDBLT_WAIT, &fill);
         }
+    }
+
+    int __fastcall Frame(void* renderer, void*)
+    {
+        auto* draw = Read<IDirectDraw*>(renderer, 24328);
+        auto* surface = Read<IDirectDrawSurface*>(renderer, 24400);
+        if (ClassicMenu::opened && ClassicMenu::Draw(draw, surface)) return 1;
+        const auto now = std::chrono::steady_clock::now();
+        const float elapsed = std::chrono::duration<float>(now - lastFrame).count();
+        lastFrame = now;
+        // The second pass of a camera picture completes the image of the first.
+        const bool overlay = std::exchange(overlayPass, false);
+        // The room behind a camera picture reports itself only to that pass.
+        if (*interference) roomDrawn = true;
+        if (!overlay) BeginFrame(renderer, surface, elapsed);
+        roomDrawn = false;
         // Only UI needs a context around direct software dispatch. Gameplay
         // retains its original queue-scoped rendering path, including masks.
         const auto previous = context;
@@ -454,7 +519,7 @@ namespace RE2Presentation
         const auto result = shFrame.unsafe_thiscall<int>(renderer);
         context = previous;
         MaskBorders(surface, float(Read<uint16_t>(renderer, 24382)), float(Read<uint16_t>(renderer, 24384)));
-        ClassicMenu::Draw(draw, surface);
+        if (overlay || !*interference) ClassicMenu::Draw(draw, surface);
         return result;
     }
 
@@ -537,6 +602,8 @@ namespace RE2Presentation
         auto movieClose = hook::pattern("56 57 8B F1 E8 ? ? ? ? 8B 86 94 00 00 00 BF 00 00 00 00 83 E0 08 89 BE 98 00 00 00");
         auto text = hook::pattern("A1 ? ? ? ? 83 EC 30 85 C0 53 55 56 57 0F 84 ? ? ? ? A1 ? ? ? ? 8D 54 24 10 52 8B 80 50 5F 00 00 50 8B 08 FF 51 44");
         auto textScale = hook::pattern("A0 ? ? ? ? 8B 4C 24 28 84 C0 74 ? 81 F9 40 02 00 00");
+        auto interferencePass = hook::pattern("A0 ? ? ? ? 84 C0 74 ? 8B 0D ? ? ? ? 81 E1 FF 00 00 00 51 E8");
+        auto interferenceLines = hook::pattern("51 A1 ? ? ? ? 6A 00 6A 00 8B 90 24 5F 00 00 8D 88 24 5F 00 00 FF 52 10");
         const auto display = Presentation::OutputDisplaySize();
         if (!display.width || !display.height) return;
         outputWidth = display.width; outputHeight = display.height;
@@ -552,6 +619,9 @@ namespace RE2Presentation
         shState = safetyhook::create_inline(state.get_first(), State);
         shRender = safetyhook::create_inline(render.get_first(), Render);
         shFrame = safetyhook::create_inline(frame.get_first(), Frame);
+        interference = *interferencePass.get_first<uint8_t*>(1);
+        interferenceShift = *interferenceLines.get_first<int8_t*>(52);
+        shInterference = safetyhook::create_inline(interferenceLines.get_first(), Interference);
         auto gallery = hook::pattern("A1 ? ? ? ? 8B 0D ? ? ? ? 8B 15 ? ? ? ? A3 ? ? ? ? 33 C0 89 0D ? ? ? ? 8A 42 08 83 E8 00");
         shGallery = safetyhook::create_inline(gallery.get_first(), Gallery);
         textRenderer = *text.get_first<void**>(21);

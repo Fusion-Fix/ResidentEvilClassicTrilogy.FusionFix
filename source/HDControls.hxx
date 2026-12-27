@@ -36,6 +36,12 @@ namespace HDControls
         }
     };
 
+    inline uint32_t Directions(uint32_t dpad, float x, float y)
+    {
+        return dpad ? dpad : uint32_t(y > 0.35f) | uint32_t(x > 0.35f) << 1
+            | uint32_t(y < -0.35f) << 2 | uint32_t(x < -0.35f) << 3;
+    }
+
     inline State Read(uint32_t dpad, float x, float y, uint32_t buttons)
     {
         DWORD process = 0;
@@ -43,10 +49,7 @@ namespace HDControls
         if (process != GetCurrentProcessId()) return {};
         const auto key = [](int code) { return (GetAsyncKeyState(code) & 0x8000) != 0; };
         State result;
-        result.direction = dpad;
-        if (!dpad)
-            result.direction = uint32_t(y > 0.35f) | uint32_t(x > 0.35f) << 1
-                | uint32_t(y < -0.35f) << 2 | uint32_t(x < -0.35f) << 3;
+        result.direction = Directions(dpad, x, y);
         if (key('W') || key(VK_UP)) result.direction |= 1;
         if (key('D') || key(VK_RIGHT)) result.direction |= 2;
         if (key('S') || key(VK_DOWN)) result.direction |= 4;
@@ -94,7 +97,9 @@ namespace HDControls
         if (!aim && (input.run || input.cancel)) result |= 0x40;
         if (aim && input.target) result |= game == 1 ? 0x40 : 4;
         if (input.status) result |= 0x800;
-        if (input.map) result |= game == 1 ? 0x900 : game == 2 ? 0x100 : 0x10;
+        // The first game has no map button: the status screen opens and goes on
+        // to its map. Start and Select together are its Options shortcut.
+        if (input.map) result |= game == 1 ? 0x800 : game == 2 ? 0x100 : 0x10;
         return result;
     }
 

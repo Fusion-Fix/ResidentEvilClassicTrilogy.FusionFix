@@ -24,6 +24,8 @@ export namespace ClassicInput
     // native menu button semantics (A/B instead of gameplay actions).
     std::function<bool()> nativeActionMenu;
     bool InNativeMenu() { return ClassicGame::GetSettings().hdControls && nativeMenu && nativeMenu(); }
+    // The first game reaches its map through the status screen.
+    bool mapRequested = false;
     bool shift = false;
     bool escapeHeld = false, escapePressed = false;
     std::array<bool, 2> keys{};
@@ -136,9 +138,13 @@ export namespace ClassicInput
 
     uint16_t HDPacket(int game, uint16_t native, uint16_t legacy = 0)
     {
-        if (!ClassicGame::GetSettings().hdControls) return native;
+        // The original controller tables have no entries for the D-pad.
+        if (!ClassicGame::GetSettings().hdControls)
+            return native | (pad.xinput ? uint16_t(HDControls::Directions(pad.dpad, pad.left.x, pad.left.y) << 12) : 0);
         const bool menu = nativeActionMenu ? nativeActionMenu() : InNativeMenu();
-        return HDControls::Native(HDState(), game, menu) | (pad.xinput ? 0 : legacy);
+        const auto state = HDState();
+        if (!menu && (state.map || state.status)) mapRequested = state.map;
+        return HDControls::Native(state, game, menu) | (pad.xinput ? 0 : legacy);
     }
 
     bool Run(const Presentation::Direction& direction, bool stick)

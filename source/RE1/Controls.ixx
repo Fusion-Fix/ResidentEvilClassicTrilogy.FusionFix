@@ -38,6 +38,11 @@ namespace RE1Controls
     uint8_t* equipped = nullptr;
     uint8_t* capacities = nullptr;
     void(__cdecl* compactInventory)() = nullptr;
+    SafetyHookMid shStatusPage, shMapClose;
+    uint8_t* statusCursor = nullptr;
+    uint8_t* statusState = nullptr;
+    uint8_t* statusClose = nullptr;
+    bool mapOpened = false;
 
     int AmmoSlot()
     {
@@ -49,6 +54,23 @@ namespace RE1Controls
             if ((*inventory)[i * 2] == player[2] + 9 && (*inventory)[i * 2 + 1]
                 && (best < 0 || (*inventory)[i * 2 + 1] > (*inventory)[best * 2 + 1])) best = i;
         return best;
+    }
+
+    // The map is the first entry in the status screen's top row.
+    void StatusPage(SafetyHookContext&)
+    {
+        mapOpened = ClassicInput::mapRequested && ClassicGame::GetSettings().hdControls;
+        ClassicInput::mapRequested = false;
+        if (!mapOpened) return;
+        *statusCursor = 0;
+        *statusState = 2; // an entry is open
+    }
+
+    // Leaving a map that was opened with its own button returns to the game.
+    void MapClose(SafetyHookContext&)
+    {
+        if (mapOpened) *statusClose |= 1;
+        mapOpened = false;
     }
 
     int __cdecl Reload()
@@ -225,6 +247,15 @@ namespace RE1Controls
             if (ClassicGame::GetSettings().hdControls && !(*control & 0x10000000)) ctx.ecx = 0;
         });
         shMovement = safetyhook::create_inline(movement.get_first(), Movement);
+        auto page = hook::pattern("C6 05 ? ? ? ? 01 88 1D ? ? ? ? E8 ? ? ? ? E8 ? ? ? ? EB ? C6 05 ? ? ? ? 02");
+        auto selection = hook::pattern("80 3D ? ? ? ? 04 75 ? 80 3D ? ? ? ? 00 0F 84 ? ? ? ? 6A 3F 68");
+        auto map = hook::pattern("E8 ? ? ? ? 85 C0 74 0E C6 05 ? ? ? ? 01 80 25 ? ? ? ? 80 C3");
+        auto close = hook::pattern("F6 05 ? ? ? ? 41 0F 84");
+        statusState = *page.get_first<uint8_t*>(9);
+        statusCursor = *selection.get_first<uint8_t*>(2);
+        statusClose = *close.get_first<uint8_t*>(2);
+        shStatusPage = safetyhook::create_mid(page.get_first(13), StatusPage);
+        shMapClose = safetyhook::create_mid(map.get_first(9), MapClose);
         auto push = hook::pattern("83 EC 14 A1 ? ? ? ? C7 44 24 04 00 00 00 00 C7 44 24 00 00 00 00 00 80 78 02 00 53 56 57 55");
         shPush = safetyhook::create_inline(push.get_first(), Push);
     }

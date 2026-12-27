@@ -59,7 +59,7 @@ The D-pad retains tank controls. Aiming, interactions, and scripted movement ret
 
 ### Remaster-style button layout
 
-The default keyboard and XInput layout follows **Resident Evil HD Remaster Type A**, with the same buttons in tank and Alternate movement modes. Choose **Controls → Bindings → Original** (or set `HDControls = 0` in the plugin's settings file) to restore native bindings. Legacy controllers retain their native button mappings.
+The default keyboard and XInput layout follows **Resident Evil HD Remaster Type A**, with the same buttons in tank and Alternate movement modes. Choose **Controls → Bindings → Original** (or set `HDControls = 0` in the plugin's settings file) to restore native bindings; the D-pad and left stick still work for directions in RE1 and RE2. Legacy controllers retain their native button mappings.
 
 | Action | Keyboard / mouse | Controller |
 |:--|:--|:--|

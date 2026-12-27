@@ -13,9 +13,22 @@ namespace RE1Intro
     SafetyHookMid shOpeningMovie, shWarningSkip, shLogoSkip;
     uintptr_t openingMovieResume = 0;
     int32_t* openingMovieTimer = nullptr;
+    int32_t* moviePlayerState = nullptr;
     uintptr_t warningResume = 0, logosResume = 0;
     uint8_t* title = nullptr;
     bool firstTitleFrame = true;
+
+    void SkipLogos(SafetyHookContext& context)
+    {
+        if (ClassicGame::Enabled(ClassicGame::Option::SkipIntro))
+        {
+            // The movie player starts in its "opened" state, and the logo
+            // movies are what brings it to idle. Without them the first story
+            // movie would be spent on that and never shown.
+            *moviePlayerState = 0;
+            context.eip = logosResume;
+        }
+    }
 
     int __cdecl Startup()
     {
@@ -53,13 +66,14 @@ namespace RE1Intro
             japanese = true;
         }
         title = *state.get_first<uint8_t*>(1);
+        auto player = hook::pattern("A1 ? ? ? ? 83 3D ? ? ? ? 00 57 0F 84 ? ? ? ? 85 C0 74 ? 83 F8 01");
+        if (player.size() == 0)
+            player = hook::pattern("A1 ? ? ? ? 83 3D ? ? ? ? 00 56 57 0F 84 ? ? ? ? 85 C0 74 ? 83 F8 01");
+        moviePlayerState = *player.get_first<int32_t*>(1);
         logosResume = uintptr_t(next.get_first(japanese ? 10 : 0));
         if (japanese)
         {
-            shLogoSkip = safetyhook::create_mid(next.get_first(), [](SafetyHookContext& context)
-            {
-                if (ClassicGame::Enabled(ClassicGame::Option::SkipIntro)) context.eip = logosResume;
-            });
+            shLogoSkip = safetyhook::create_mid(next.get_first(), SkipLogos);
         }
         else
         {
@@ -70,10 +84,7 @@ namespace RE1Intro
             {
                 if (ClassicGame::Enabled(ClassicGame::Option::SkipIntro)) context.eip = warningResume;
             });
-            shLogoSkip = safetyhook::create_mid(finishWarning.get_first(51), [](SafetyHookContext& context)
-            {
-                if (ClassicGame::Enabled(ClassicGame::Option::SkipIntro)) context.eip = logosResume;
-            });
+            shLogoSkip = safetyhook::create_mid(finishWarning.get_first(51), SkipLogos);
         }
         // The title task queues OU.avi before its first menu frame. Bypass
         // that request too, without changing any later story movie requests.
